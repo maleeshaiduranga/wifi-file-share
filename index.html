@@ -169,7 +169,7 @@
     </div>
     <div class="status"><span class="dot" id="recvDot"></span><span id="recvStatus">Not connected</span></div>
 
-    <div id="recvEmpty" class="hint">💡 <b>Tip:</b> If you opened this page from the sender’s QR code or link, the code is filled in automatically — just tap Connect.</div>
+    <div id="recvEmpty" class="hint">💡 <b>On Android, open this site in Chrome</b> — not inside WhatsApp / Facebook / QR-scanner in-app browser, those often block file transfer. If you opened this page from the sender’s QR code or link, the code is filled in automatically — just tap Connect. Both devices need internet as well as the same Wi-Fi.</div>
 
     <div id="recvList" class="file-list"></div>
     <div id="recvActions" class="row hidden" style="margin-top:16px">
@@ -204,6 +204,17 @@
 
 <script>
 const CHUNK = 16384; // 16 KB
+// STUN + TURN servers: STUN alone often fails Windows -> Android on home Wi-Fi
+// (symmetric NAT / AP isolation). The public OpenRelay TURN relays the
+// connection when a direct peer-to-peer path can't be made. Files still go
+// peer-to-peer (or via TURN relay) — never stored on a server.
+const PEER_CONFIG = { debug: 0, config: { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:openrelay.metered.ca:80' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+]}};
 let files = [];
 let peer = null, conn = null;
 let currentCode = '', shareLink = '';
@@ -271,10 +282,11 @@ function createShare(){
   document.getElementById('createBtn').disabled=true;
   document.getElementById('shareBox').scrollIntoView({behavior:'smooth',block:'nearest'});
 
-  peer = new Peer(peerId, { debug: 0 });
+  peer = new Peer(peerId, PEER_CONFIG);
   peer.on('open', id=>{
     document.getElementById('sendStatus').textContent='Waiting for receiver — share the code '+currentCode;
   });
+  peer.on('disconnected', ()=>{ try{ peer.reconnect(); }catch(e){} });
   peer.on('connection', c=>{
     conn=c;
     document.getElementById('sendDot').classList.add('live');
@@ -362,30 +374,36 @@ function connectToSender(){
   document.getElementById('recvList').innerHTML='';
   document.getElementById('recvActions').classList.add('hidden');
 
-  peer = new Peer({ debug: 0 });
+  peer = new Peer(PEER_CONFIG);
+  peer.on('disconnected', ()=>{ try{ peer.reconnect(); }catch(e){} });
   peer.on('open', ()=>{
     const peerId='wifidrop-'+code.replace('-','').toLowerCase();
     conn = peer.connect(peerId, { reliable:true });
     conn.on('open', ()=>{
       document.getElementById('recvDot').classList.add('live');
       document.getElementById('recvStatus').textContent='✅ Connected — waiting for file list…';
-      // auto-request all after meta arrives; also request after 1s as fallback
     });
     conn.on('data', onReceiverData);
     conn.on('close', ()=>{ document.getElementById('recvDot').classList.remove('live'); document.getElementById('recvStatus').textContent='Sender disconnected.'; });
-    conn.on('error', ()=>{ document.getElementById('recvStatus').textContent='Connection failed — check the code and that the sender tab is still open.'; });
+    conn.on('error', (e)=>{ document.getElementById('recvStatus').textContent='Connection failed ('+(e&&e.type?e.type:'error')+') — check the code and that the sender tab is still open.'; });
   });
   peer.on('error', err=>{
     console.error(err);
-    document.getElementById('recvStatus').textContent='⚠️ Could not connect — check the code, Wi-Fi, and that the sender tab is still open.';
+    if(err && err.type==='peer-unavailable'){
+      document.getElementById('recvStatus').textContent='⚠️ Sender not found for '+code+'. Check the code, and that the Windows tab is still open on the Send screen with the code showing. Both devices need internet (not just Wi-Fi).';
+    } else if(err && err.type==='network'){
+      document.getElementById('recvStatus').textContent='⚠️ Network error — check internet on this phone, turn off VPN, and try again.';
+    } else {
+      document.getElementById('recvStatus').textContent='⚠️ Could not connect ('+(err&&err.type?err.type:'unknown')+') — check the code, Wi-Fi, and that the sender tab is still open.';
+    }
     toast('Could not connect. Check the code.');
   });
-  // Timeout if sender not found
+  // If still not connected after 12s, say so plainly instead of spinning forever
   setTimeout(()=>{
     if(!conn || !conn.open){
-      // keep waiting a bit — PeerJS may still be connecting, don't overwrite a success
+      document.getElementById('recvStatus').textContent='⏳ Still trying to reach the sender… If this stays, the sender code may have expired, the Windows tab may be closed / asleep, or the Wi-Fi is blocking direct connections. Create a fresh code on Windows and try again.';
     }
-  }, 8000);
+  }, 12000);
 }
 function onReceiverData(data){
   if(typeof data==='string'){
@@ -403,9 +421,11 @@ function onReceiverData(data){
       if(conn && conn.open) conn.send(JSON.stringify({type:'request-all'}));
     }
     if(msg.type==='file-start'){
+      window._activeRecv = msg.index;
       const it=incoming[msg.index]; if(it){ it.chunks=[]; it.received=0; }
     }
     if(msg.type==='file-end'){
+      window._activeRecv = null;
       const it=incoming[msg.index]; if(!it) return;
       const blob=new Blob(it.chunks, {type: it.meta.type || 'application/octet-stream'});
       it.blobUrl=URL.createObjectURL(blob);
@@ -437,11 +457,7 @@ function onReceiverData(data){
   if(bar) bar.style.width=Math.min(100,pct)+'%';
   if(stat) stat.textContent=Math.min(100,pct)+'% • '+fmt(it.received)+' / '+fmt(it.meta.size);
 }
-// Track active file via file-start (monkey-patch by wrapping onReceiverData string handling above is not enough —
-// we set _activeRecv in the string branch by re-checking: simplest is to set it when file-start arrives.
-// The string branch above already handles it implicitly via order; we set it here via a small hook:
-const _origOnReceiverData = onReceiverData;
-// (file-start sets active index through the meta order — sequential transfer keeps this correct)
+// Active file is tracked by file-start / file-end above (window._activeRecv).
 
 function renderRecvList(){
   const el=document.getElementById('recvList');
@@ -470,10 +486,6 @@ function disconnectReceiver(){
   document.getElementById('recvStatus').textContent='Not connected';
   document.getElementById('recvEmpty').classList.remove('hidden');
 }
-
-// Fix active-file tracking: intercept file-start by wrapping the string parser
-// We do it by observing that sender sends sequentially, so the first incomplete file is the active one —
-// the logic in onReceiverData already uses that. No extra code needed.
 
 // --- Auto-fill from ?room=CODE ---
 (function(){
