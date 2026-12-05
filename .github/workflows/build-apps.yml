@@ -76,6 +76,45 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      - name: Patch plugin compileSdk to 36 (after pub get)
+        run: |
+          python3 - << 'PY'
+          import os, pathlib, re
+          def patch(path):
+              p = pathlib.Path(path)
+              try:
+                  t = p.read_text(errors="ignore")
+              except Exception as e:
+                  print(f"skip {path}: {e}")
+                  return
+              orig = t
+              t = t.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
+              t = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 36", t)
+              t = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 36", t)
+              t = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 36", t)
+              if t != orig:
+                  p.write_text(t)
+                  print(f"Patched {path}")
+          # App itself (again, to be safe)
+          for pat in ["app/android/app/build.gradle.kts", "app/android/app/build.gradle"]:
+              for f in pathlib.Path(".").glob(pat):
+                  patch(f)
+          # Plugins are downloaded by `flutter pub get` AFTER the earlier patch
+          # step, so their own build files still say compileSdk 34. Patch them too.
+          pub = os.environ.get("PUB_CACHE") or os.path.expanduser("~/.pub-cache")
+          print(f"Pub cache: {pub}")
+          for path in pathlib.Path(pub).rglob("android/build.gradle*"):
+              patch(path)
+          # Verify the two problem plugins
+          for name in ["flutter_plugin_android_lifecycle", "file_picker"]:
+              for path in pathlib.Path(pub).rglob(f"{name}-*/android/build.gradle*"):
+                  print(f"--- {path} ---")
+                  txt = pathlib.Path(path).read_text(errors="ignore")
+                  for line in txt.splitlines():
+                      if "compileSdk" in line or "targetSdk" in line:
+                          print(line.strip())
+          PY
+
       - name: Analyze (non-blocking)
         working-directory: app
         run: flutter analyze || true
