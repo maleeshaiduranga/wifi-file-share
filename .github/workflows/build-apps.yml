@@ -29,6 +29,32 @@ jobs:
           cp -r app_generated/windows app/
           cp app_generated/.metadata app/ || true
 
+      - name: Set compileSdk to 36 (Android)
+        run: |
+          python3 - << 'PY'
+          import pathlib, re, glob
+          # file_picker's flutter_plugin_android_lifecycle dependency requires
+          # compileSdk 36+, but flutter create defaults to 34. Patch it.
+          for pattern in ["app/android/app/build.gradle.kts", "app/android/app/build.gradle"]:
+              for path in glob.glob(pattern):
+                  p = pathlib.Path(path)
+                  t = p.read_text()
+                  t = t.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
+                  t = re.sub(r"compileSdkVersion\s+.*", "compileSdkVersion 36", t)
+                  t = t.replace("targetSdk = flutter.targetSdkVersion", "targetSdk = 36")
+                  t = re.sub(r"targetSdkVersion\s+.*", "targetSdkVersion 36", t)
+                  p.write_text(t)
+                  print(f"Patched {path}")
+                  print(t[:1200])
+          PY
+
+      - name: Install Android SDK 36
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK root: $SDK_ROOT"
+          ls "$SDK_ROOT/platforms" || true
+          echo "y" | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" || echo "sdkmanager step finished (may already be installed)"
+
       - name: Allow cleartext HTTP on LAN (Android)
         run: |
           python3 - << 'PY'
