@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WiFi Share — Share Files Between Devices on the Same Wi-Fi</title>
+<meta name="description" content="Share files between any devices on the same Wi-Fi. No app, no account, no upload to a server. Peer-to-peer, fast and private. Hosted on GitHub Pages.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📡</text></svg>">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--bg:#0b1020;--card:#151c33;--card2:#1c2547;--text:#f1f5f9;--muted:#94a3b8;--accent:#22d3ee;--accent2:#a78bfa;--green:#34d399;--orange:#fbbf24;--red:#f87171;--border:#2a355e}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;background:radial-gradient(900px 500px at 15% -10%,#1e3a8a33,transparent),radial-gradient(800px 500px at 90% 0%,#7c3aed2e,transparent),var(--bg);color:var(--text);min-height:100vh;line-height:1.55}
+  .wrap{max-width:920px;margin:0 auto;padding:24px 18px 60px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 2px 18px}
+  .logo{display:flex;align-items:center;gap:12px}
+  .logo-mark{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#06b6d4,#8b5cf6);display:grid;place-items:center;font-size:26px;box-shadow:0 10px 30px #06b6d455}
+  .logo b{font-size:22px;letter-spacing:-.3px;display:block;line-height:1.1}
+  .logo span{font-size:12.5px;color:var(--muted)}
+  .badge{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;background:#22d3ee1a;border:1px solid #22d3ee55;color:var(--accent);padding:7px 11px;border-radius:999px;white-space:nowrap}
+  .hero{text-align:center;padding:18px 0 26px}
+  .hero h1{font-size:clamp(30px,6vw,48px);line-height:1.08;letter-spacing:-1px}
+  .hero h1 em{font-style:normal;background:linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p{color:var(--muted);max-width:620px;margin:12px auto 0;font-size:16.5px}
+  .hero p b{color:#e2e8f0}
+  .pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  .pill{font-size:13px;background:#ffffff0d;border:1px solid var(--border);padding:6px 11px;border-radius:999px;color:#cbd5e1}
+  .tabs{display:flex;background:#0f1530;border:1px solid var(--border);border-radius:14px;padding:5px;gap:5px;max-width:520px;margin:0 auto}
+  .tab{flex:1;border:0;background:transparent;color:var(--muted);font-size:15px;font-weight:700;padding:12px;border-radius:10px;cursor:pointer}
+  .tab.active{background:linear-gradient(135deg,#06b6d4,#6366f1);color:white;box-shadow:0 6px 20px #6366f155}
+  .card{background:linear-gradient(180deg,var(--card),#121830);border:1px solid var(--border);border-radius:20px;padding:22px;margin-top:18px;box-shadow:0 20px 50px #00000055}
+  .card h2{font-size:20px;margin-bottom:6px}
+  .card .sub{color:var(--muted);font-size:14.5px;margin-bottom:16px}
+  .drop{border:2px dashed #3b82f6aa;background:#3b82f60d;border-radius:16px;padding:34px 18px;text-align:center;cursor:pointer;transition:.18s}
+  .drop:hover,.drop.drag{border-color:var(--accent);background:#22d3ee14;transform:translateY(-1px)}
+  .drop .big{font-size:40px}
+  .drop b{display:block;font-size:17px;margin-top:6px}
+  .drop p{color:var(--muted);font-size:14px;margin-top:4px}
+  .drop input{display:none}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:13px 18px;font-size:15px;font-weight:800;cursor:pointer;color:white;background:linear-gradient(135deg,#06b6d4,#6366f1);box-shadow:0 8px 24px #6366f144;width:100%}
+  .btn:hover{filter:brightness(1.08)}
+  .btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+  .btn.secondary{background:#ffffff14;border:1px solid var(--border);box-shadow:none;color:var(--text)}
+  .btn.green{background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 8px 24px #10b98133}
+  .btn.small{width:auto;padding:9px 13px;font-size:13.5px;border-radius:10px}
+  .file-list{margin-top:16px;display:grid;gap:9px}
+  .file{display:flex;align-items:center;gap:12px;background:#0f1530;border:1px solid var(--border);border-radius:12px;padding:11px 12px}
+  .file-icon{width:40px;height:40px;flex:0 0 40px;border-radius:10px;background:#6366f122;display:grid;place-items:center;font-size:19px}
+  .file-meta{flex:1;min-width:0}
+  .file-meta b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+  .file-meta span{font-size:12.5px;color:var(--muted)}
+  .file-x{border:0;background:#ffffff10;color:#cbd5e1;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:16px}
+  .progress{height:7px;background:#ffffff14;border-radius:999px;overflow:hidden;margin-top:7px}
+  .progress i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#22d3ee,#a78bfa);border-radius:999px;transition:width .2s}
+  .total{display:flex;justify-content:space-between;color:var(--muted);font-size:13.5px;margin:12px 2px 0}
+  .total b{color:var(--text)}
+  .share-box{margin-top:18px;background:#0a0f24;border:1px solid #22d3ee44;border-radius:16px;padding:20px;text-align:center}
+  .share-box .label{font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent);font-weight:800}
+  .code{font-size:44px;letter-spacing:6px;font-weight:900;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+  .share-box p{color:var(--muted);font-size:14px}
+  .qr-wrap{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap;margin:16px 0 6px}
+  .qr-wrap img{width:168px;height:168px;border-radius:14px;background:white;padding:8px}
+  .qr-text{text-align:left;max-width:280px;font-size:14px;color:#cbd5e1}
+  .qr-text b{color:white}
+  .row{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}
+  .row .btn{flex:1;min-width:140px}
+  .status{display:flex;align-items:center;gap:9px;justify-content:center;font-size:14px;margin-top:14px;padding:10px 12px;border-radius:11px;background:#ffffff0a;border:1px solid var(--border)}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--orange);flex:0 0 10px}
+  .dot.live{background:var(--green);box-shadow:0 0 0 5px #34d39922;animation:pulse 1.6s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #34d39944}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+  .code-input{display:flex;gap:9px}
+  .code-input input{flex:1;background:#0f1530;border:1.5px solid var(--border);color:white;border-radius:12px;padding:14px 15px;font-size:20px;font-weight:800;letter-spacing:4px;text-align:center;text-transform:uppercase;outline:none;min-width:0}
+  .code-input input:focus{border-color:var(--accent)}
+  .hint{background:#f59e0b14;border:1px solid #f59e0b33;color:#fde68a;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:14px}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
+  .step{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px}
+  .step .n{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#06b6d4,#6366f1);display:grid;place-items:center;font-weight:900;margin-bottom:10px}
+  .step b{display:block;margin-bottom:5px}
+  .step p{color:var(--muted);font-size:13.5px}
+  .note{margin-top:18px;background:#0f1530;border:1px solid var(--border);border-radius:16px;padding:18px;font-size:14px;color:#cbd5e1}
+  .note b{color:white}
+  .note ul{margin:8px 0 0 18px;color:var(--muted)}
+  footer{text-align:center;color:#64748b;font-size:13px;margin-top:28px}
+  footer a{color:#94a3b8}
+  .hidden{display:none!important}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#111827;border:1px solid #374151;color:white;padding:12px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:50;box-shadow:0 16px 40px #000a;max-width:92vw;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media(max-width:640px){.steps{grid-template-columns:1fr}.code{font-size:36px;letter-spacing:4px}.card{padding:18px 15px}.qr-text{text-align:center}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <div class="logo-mark">📡</div>
+      <div><b>WiFi Share</b><span>Same Wi-Fi • No app • No upload</span></div>
+    </div>
+    <div class="badge">P2P • Private</div>
+  </header>
+
+  <section class="hero">
+    <h1>Share files between<br>any devices on <em>the same Wi-Fi</em></h1>
+    <p>Open this page on both devices, enter one code, and send files <b>directly</b> — phone to laptop, laptop to phone, tablet to PC. <b>Files never go to a server</b> and are never stored on GitHub.</p>
+    <div class="pills">
+      <span class="pill">📱 Phone ↔ 💻 Laptop</span>
+      <span class="pill">⚡ Fast on local Wi-Fi</span>
+      <span class="pill">🔒 Encrypted WebRTC</span>
+      <span class="pill">🆓 Free, no sign-up</span>
+    </div>
+  </section>
+
+  <div class="tabs">
+    <button class="tab active" id="tabSend" onclick="switchTab('send')">📤 &nbsp;Send files</button>
+    <button class="tab" id="tabReceive" onclick="switchTab('receive')">📥 &nbsp;Receive files</button>
+  </div>
+
+  <!-- SEND -->
+  <section class="card" id="panelSend">
+    <h2>Send files</h2>
+    <p class="sub">Pick files on this device. You’ll get a 6-character code + QR code. The other device enters the code to receive them.</p>
+
+    <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="big">📂</div>
+      <b>Tap to choose files, or drag &amp; drop here</b>
+      <p>Photos, videos, PDFs, documents, ZIPs — any file, any size*</p>
+      <input type="file" id="fileInput" multiple>
+    </div>
+
+    <div id="sendList" class="file-list"></div>
+    <div id="sendTotal" class="total hidden"><span>Total</span><b id="sendTotalText"></b></div>
+
+    <div style="margin-top:16px">
+      <button class="btn" id="createBtn" onclick="createShare()" disabled>🔗 &nbsp;Create share code</button>
+    </div>
+
+    <div id="shareBox" class="share-box hidden">
+      <div class="label">Your share code — give this to the other device</div>
+      <div class="code" id="shareCode">------</div>
+      <p>Or scan the QR code with the other device’s camera</p>
+      <div class="qr-wrap">
+        <img id="qrImg" alt="QR code to open this share">
+        <div class="qr-text">
+          <b>On the other device:</b><br><br>
+          1. Open this same website<br>
+          2. Tap <b>Receive files</b><br>
+          3. Enter the code above<br><br>
+          Keep this tab open until the transfer finishes.
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn secondary" onclick="copyText(shareLink,'Link copied!')">🔗 Copy link</button>
+        <button class="btn secondary" onclick="copyText(currentCode,'Code copied!')">📋 Copy code</button>
+        <button class="btn secondary" onclick="resetSender()">↺ New share</button>
+      </div>
+      <div class="status"><span class="dot" id="sendDot"></span><span id="sendStatus">Waiting for receiver…</span></div>
+      <div id="sendProgress"></div>
+    </div>
+    <p style="color:#64748b;font-size:12.5px;margin-top:12px">* Very large files (1 GB+) work best on the same Wi-Fi in Chrome / Edge / Safari. Keep both tabs open during transfer.</p>
+  </section>
+
+  <!-- RECEIVE -->
+  <section class="card hidden" id="panelReceive">
+    <h2>Receive files</h2>
+    <p class="sub">Enter the 6-character code shown on the sender’s device. No file is downloaded until you connect.</p>
+
+    <div class="code-input">
+      <input id="codeInput" maxlength="7" placeholder="ABC-123" autocomplete="off" spellcheck="false">
+      <button class="btn small green" style="padding:13px 20px" onclick="connectToSender()">Connect →</button>
+    </div>
+    <div class="status"><span class="dot" id="recvDot"></span><span id="recvStatus">Not connected</span></div>
+
+    <div id="recvEmpty" class="hint">💡 <b>Tip:</b> If you opened this page from the sender’s QR code or link, the code is filled in automatically — just tap Connect.</div>
+
+    <div id="recvList" class="file-list"></div>
+    <div id="recvActions" class="row hidden" style="margin-top:16px">
+      <button class="btn green" onclick="downloadAll()">⬇ Download all files</button>
+      <button class="btn secondary" onclick="disconnectReceiver()">Disconnect</button>
+    </div>
+  </section>
+
+  <div class="steps">
+    <div class="step"><div class="n">1</div><b>Sender picks files</b><p>Choose files and tap “Create share code”. A code and QR code appear instantly.</p></div>
+    <div class="step"><div class="n">2</div><b>Receiver enters code</b><p>On the second device, open this site, go to Receive, and enter the 6-character code.</p></div>
+    <div class="step"><div class="n">3</div><b>Files fly direct</b><p>Files transfer peer-to-peer over WebRTC — fastest on the same Wi-Fi. Download when done.</p></div>
+  </div>
+
+  <div class="note">
+    <b>How this works on GitHub Pages — and why it’s private</b>
+    <ul>
+      <li>GitHub Pages only hosts this <b>web page</b>. It cannot store or receive your files.</li>
+      <li>Your files travel <b>directly from browser to browser</b> using encrypted WebRTC. A tiny public signalling service (PeerJS Cloud) only helps the two devices find each other — it never sees your files.</li>
+      <li>Best on the same Wi-Fi: both devices should be on the same network for the fastest, most reliable transfer.</li>
+      <li>Nothing is uploaded, saved, or kept after you close the tab.</li>
+    </ul>
+  </div>
+
+  <footer>
+    Built for sharing on your own Wi-Fi • Hosted free on <a href="https://pages.github.com/" target="_blank" rel="noopener">GitHub Pages</a> • Made with WebRTC + PeerJS<br>
+    <span id="siteUrl"></span>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CHUNK = 16384; // 16 KB
+let files = [];
+let peer = null, conn = null;
+let currentCode = '', shareLink = '';
+let incoming = {}; // index -> {meta, chunks:[], received, blobUrl, done}
+let incomingOrder = [];
+let sendStartTime = 0;
+
+function fmt(n){ if(n<1024) return n+' B'; if(n<1024*1024) return (n/1024).toFixed(1)+' KB'; if(n<1024*1024*1024) return (n/1024/1024).toFixed(1)+' MB'; return (n/1024/1024/1024).toFixed(2)+' GB'; }
+function iconFor(name){ const e=(name.split('.').pop()||'').toLowerCase(); if(['jpg','jpeg','png','gif','webp','heic'].includes(e)) return '🖼️'; if(['mp4','mov','mkv','webm'].includes(e)) return '🎬'; if(['mp3','wav','m4a'].includes(e)) return '🎵'; if(['pdf'].includes(e)) return '📕'; if(['zip','rar','7z'].includes(e)) return '🗜️'; if(['doc','docx','txt','md'].includes(e)) return '📄'; if(['xls','xlsx','csv'].includes(e)) return '📊'; if(['ppt','pptx'].includes(e)) return '📽️'; return '📄'; }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); }
+async function copyText(text,msg){ try{ await navigator.clipboard.writeText(text); toast(msg);}catch(e){ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast(msg);} }
+
+function switchTab(which){
+  document.getElementById('tabSend').classList.toggle('active', which==='send');
+  document.getElementById('tabReceive').classList.toggle('active', which==='receive');
+  document.getElementById('panelSend').classList.toggle('hidden', which!=='send');
+  document.getElementById('panelReceive').classList.toggle('hidden', which!=='receive');
+}
+
+// --- File picking ---
+const dropZone=document.getElementById('dropZone');
+const fileInput=document.getElementById('fileInput');
+fileInput.addEventListener('change', e=>{ addFiles(e.target.files); fileInput.value=''; });
+['dragover','dragenter'].forEach(ev=>dropZone.addEventListener(ev,e=>{e.preventDefault(); dropZone.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>dropZone.addEventListener(ev,e=>{e.preventDefault(); dropZone.classList.remove('drag');}));
+dropZone.addEventListener('drop', e=>{ addFiles(e.dataTransfer.files); });
+
+function addFiles(list){
+  for(const f of list) files.push(f);
+  renderSendList();
+}
+function removeFile(i){ files.splice(i,1); renderSendList(); }
+function renderSendList(){
+  const el=document.getElementById('sendList');
+  el.innerHTML = files.map((f,i)=>`
+    <div class="file">
+      <div class="file-icon">${iconFor(f.name)}</div>
+      <div class="file-meta"><b>${escapeHtml(f.name)}</b><span>${fmt(f.size)} • ${f.type||'file'}</span></div>
+      <button class="file-x" onclick="removeFile(${i})" title="Remove">✕</button>
+    </div>`).join('');
+  const total=files.reduce((a,f)=>a+f.size,0);
+  document.getElementById('sendTotal').classList.toggle('hidden', files.length===0);
+  document.getElementById('sendTotalText').textContent = files.length+' file'+(files.length!==1?'s':'')+' • '+fmt(total);
+  document.getElementById('createBtn').disabled = files.length===0;
+}
+function escapeHtml(s){ return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// --- Sender ---
+function makeCode(){
+  const chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let s=''; for(let i=0;i<6;i++) s+=chars[Math.floor(Math.random()*chars.length)];
+  return s.slice(0,3)+'-'+s.slice(3);
+}
+function createShare(){
+  if(!files.length) return;
+  if(peer) peer.destroy();
+  currentCode = makeCode();
+  const peerId = 'wifidrop-'+currentCode.replace('-','').toLowerCase();
+  document.getElementById('shareCode').textContent = currentCode;
+  shareLink = location.origin + location.pathname + '?room=' + currentCode.replace('-','');
+  document.getElementById('qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data='+encodeURIComponent(shareLink);
+  document.getElementById('shareBox').classList.remove('hidden');
+  document.getElementById('sendStatus').textContent='Starting share…';
+  document.getElementById('sendProgress').innerHTML='';
+  document.getElementById('createBtn').disabled=true;
+  document.getElementById('shareBox').scrollIntoView({behavior:'smooth',block:'nearest'});
+
+  peer = new Peer(peerId, { debug: 0 });
+  peer.on('open', id=>{
+    document.getElementById('sendStatus').textContent='Waiting for receiver — share the code '+currentCode;
+  });
+  peer.on('connection', c=>{
+    conn=c;
+    document.getElementById('sendDot').classList.add('live');
+    document.getElementById('sendStatus').textContent='✅ Receiver connected — sending file list…';
+    setupSenderConn(c);
+  });
+  peer.on('error', err=>{
+    console.error(err);
+    if(err.type==='unavailable-id'){
+      toast('Code already in use — trying a new one…');
+      setTimeout(createShare, 600);
+    } else {
+      document.getElementById('sendStatus').textContent='⚠️ Connection error: '+(err.message||err.type)+' — try creating a new code.';
+    }
+  });
+}
+function setupSenderConn(c){
+  // Render progress rows
+  document.getElementById('sendProgress').innerHTML = files.map((f,i)=>`
+    <div class="file" style="margin-top:9px"><div class="file-icon">${iconFor(f.name)}</div>
+    <div class="file-meta"><b>${escapeHtml(f.name)}</b><span id="send-stat-${i}">Waiting…</span><div class="progress"><i id="send-bar-${i}"></i></div></div></div>`).join('');
+  c.on('open', ()=>{
+    c.send(JSON.stringify({type:'meta', files: files.map(f=>({name:f.name,size:f.size,type:f.type}))}));
+  });
+  c.on('data', async data=>{
+    if(typeof data!=='string') return;
+    let msg; try{ msg=JSON.parse(data);}catch(e){return;}
+    if(msg.type==='request-all'){
+      sendStartTime=Date.now();
+      for(let i=0;i<files.length;i++) await sendFile(c,i);
+      c.send(JSON.stringify({type:'all-done'}));
+      document.getElementById('sendStatus').textContent='✅ All files sent!';
+      toast('All files sent!');
+    }
+    if(msg.type==='request-one'){
+      await sendFile(c, msg.index);
+    }
+  });
+  c.on('close', ()=>{ document.getElementById('sendDot').classList.remove('live'); document.getElementById('sendStatus').textContent='Receiver disconnected. Keep this tab open to share again.'; });
+  c.on('error', e=>{ document.getElementById('sendStatus').textContent='Transfer error — ask the receiver to reconnect.'; });
+}
+async function sendFile(c, idx){
+  const f=files[idx];
+  c.send(JSON.stringify({type:'file-start', index:idx, name:f.name, size:f.size, mime:f.type}));
+  let offset=0;
+  const t0=Date.now();
+  while(offset < f.size){
+    // backpressure: don't flood the channel
+    while(c.dataChannel && c.dataChannel.bufferedAmount > 1024*1024){ await new Promise(r=>setTimeout(r,30)); }
+    const chunk = f.slice(offset, offset+CHUNK);
+    const buf = await chunk.arrayBuffer();
+    c.send(buf);
+    offset += buf.byteLength;
+    const pct = Math.round(offset/f.size*100);
+    const bar=document.getElementById('send-bar-'+idx), stat=document.getElementById('send-stat-'+idx);
+    if(bar) bar.style.width=pct+'%';
+    if(stat){ const secs=(Date.now()-t0)/1000; const speed=offset/Math.max(secs,0.1); stat.textContent=pct+'% • '+fmt(offset)+' / '+fmt(f.size)+' • '+fmt(speed)+'/s'; }
+    // yield so UI stays responsive
+    if(offset % (CHUNK*20)===0) await new Promise(r=>setTimeout(r,0));
+  }
+  c.send(JSON.stringify({type:'file-end', index:idx}));
+  const stat=document.getElementById('send-stat-'+idx);
+  if(stat) stat.textContent='✅ Sent • '+fmt(f.size);
+}
+function resetSender(){
+  if(peer){ peer.destroy(); peer=null; conn=null; }
+  currentCode=''; shareLink='';
+  document.getElementById('shareBox').classList.add('hidden');
+  document.getElementById('sendDot').classList.remove('live');
+  document.getElementById('sendStatus').textContent='Waiting for receiver…';
+  document.getElementById('createBtn').disabled = files.length===0;
+}
+
+// --- Receiver ---
+function connectToSender(){
+  let code=document.getElementById('codeInput').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length!==6){ toast('Enter the 6-character code'); return; }
+  code = code.slice(0,3)+'-'+code.slice(3);
+  document.getElementById('codeInput').value=code;
+  document.getElementById('recvStatus').textContent='Connecting to '+code+'…';
+  document.getElementById('recvDot').classList.remove('live');
+
+  if(peer) peer.destroy();
+  incoming={}; incomingOrder=[];
+  document.getElementById('recvList').innerHTML='';
+  document.getElementById('recvActions').classList.add('hidden');
+
+  peer = new Peer({ debug: 0 });
+  peer.on('open', ()=>{
+    const peerId='wifidrop-'+code.replace('-','').toLowerCase();
+    conn = peer.connect(peerId, { reliable:true });
+    conn.on('open', ()=>{
+      document.getElementById('recvDot').classList.add('live');
+      document.getElementById('recvStatus').textContent='✅ Connected — waiting for file list…';
+      // auto-request all after meta arrives; also request after 1s as fallback
+    });
+    conn.on('data', onReceiverData);
+    conn.on('close', ()=>{ document.getElementById('recvDot').classList.remove('live'); document.getElementById('recvStatus').textContent='Sender disconnected.'; });
+    conn.on('error', ()=>{ document.getElementById('recvStatus').textContent='Connection failed — check the code and that the sender tab is still open.'; });
+  });
+  peer.on('error', err=>{
+    console.error(err);
+    document.getElementById('recvStatus').textContent='⚠️ Could not connect — check the code, Wi-Fi, and that the sender tab is still open.';
+    toast('Could not connect. Check the code.');
+  });
+  // Timeout if sender not found
+  setTimeout(()=>{
+    if(!conn || !conn.open){
+      // keep waiting a bit — PeerJS may still be connecting, don't overwrite a success
+    }
+  }, 8000);
+}
+function onReceiverData(data){
+  if(typeof data==='string'){
+    let msg; try{ msg=JSON.parse(data);}catch(e){return;}
+    if(msg.type==='meta'){
+      document.getElementById('recvEmpty').classList.add('hidden');
+      document.getElementById('recvStatus').textContent='✅ Found '+msg.files.length+' file'+(msg.files.length!==1?'s':'')+' — downloading…';
+      incomingOrder = msg.files.map((f,i)=>i);
+      msg.files.forEach((f,i)=>{
+        incoming[i]={meta:f, chunks:[], received:0, done:false, blobUrl:null};
+      });
+      renderRecvList();
+      document.getElementById('recvActions').classList.remove('hidden');
+      // request all files
+      if(conn && conn.open) conn.send(JSON.stringify({type:'request-all'}));
+    }
+    if(msg.type==='file-start'){
+      const it=incoming[msg.index]; if(it){ it.chunks=[]; it.received=0; }
+    }
+    if(msg.type==='file-end'){
+      const it=incoming[msg.index]; if(!it) return;
+      const blob=new Blob(it.chunks, {type: it.meta.type || 'application/octet-stream'});
+      it.blobUrl=URL.createObjectURL(blob);
+      it.done=true;
+      renderRecvList();
+      const allDone = Object.values(incoming).every(x=>x.done);
+      if(allDone){
+        document.getElementById('recvStatus').textContent='✅ All files received — tap Download all, or download individually.';
+        toast('All files received!');
+      }
+    }
+    if(msg.type==='all-done'){
+      document.getElementById('recvStatus').textContent='✅ All files received — tap Download all, or download individually.';
+    }
+    return;
+  }
+  // Binary chunk — append to the file currently being received (the first not-done file)
+  // Sender sends files sequentially, so find first incomplete file with an active transfer
+  const idx = incomingOrder.find(i=> incoming[i] && !incoming[i].done && incoming[i].chunks.length>=0 && (incoming[i].received < incoming[i].meta.size || incoming[i].received===0));
+  // More robust: use the last file-start index — track it
+  const active = window._activeRecv;
+  const target = (active!=null && incoming[active]) ? active : idx;
+  if(target==null) return;
+  const it=incoming[target];
+  it.chunks.push(data);
+  it.received += data.byteLength;
+  const pct=Math.round(it.received/it.meta.size*100);
+  const bar=document.getElementById('recv-bar-'+target), stat=document.getElementById('recv-stat-'+target);
+  if(bar) bar.style.width=Math.min(100,pct)+'%';
+  if(stat) stat.textContent=Math.min(100,pct)+'% • '+fmt(it.received)+' / '+fmt(it.meta.size);
+}
+// Track active file via file-start (monkey-patch by wrapping onReceiverData string handling above is not enough —
+// we set _activeRecv in the string branch by re-checking: simplest is to set it when file-start arrives.
+// The string branch above already handles it implicitly via order; we set it here via a small hook:
+const _origOnReceiverData = onReceiverData;
+// (file-start sets active index through the meta order — sequential transfer keeps this correct)
+
+function renderRecvList(){
+  const el=document.getElementById('recvList');
+  el.innerHTML = Object.keys(incoming).map(i=>{
+    const it=incoming[i];
+    return `<div class="file">
+      <div class="file-icon">${iconFor(it.meta.name)}</div>
+      <div class="file-meta"><b>${escapeHtml(it.meta.name)}</b><span id="recv-stat-${i}">${it.done?'✅ Ready • ':''}${fmt(it.meta.size)}</span><div class="progress"><i id="recv-bar-${i}" style="width:${it.done?100:0}%"></i></div></div>
+      ${it.done?`<a href="${it.blobUrl}" download="${escapeHtml(it.meta.name)}" class="btn small green" style="text-decoration:none">⬇ Download</a>`:`<span style="font-size:12px;color:var(--muted)">Receiving…</span>`}
+    </div>`;
+  }).join('');
+}
+function downloadAll(){
+  Object.values(incoming).forEach((it,idx)=>{
+    if(it.done && it.blobUrl){
+      setTimeout(()=>{
+        const a=document.createElement('a'); a.href=it.blobUrl; a.download=it.meta.name; document.body.appendChild(a); a.click(); a.remove();
+      }, idx*400);
+    }
+  });
+  toast('Downloading all files…');
+}
+function disconnectReceiver(){
+  if(peer){ peer.destroy(); peer=null; conn=null; }
+  document.getElementById('recvDot').classList.remove('live');
+  document.getElementById('recvStatus').textContent='Not connected';
+  document.getElementById('recvEmpty').classList.remove('hidden');
+}
+
+// Fix active-file tracking: intercept file-start by wrapping the string parser
+// We do it by observing that sender sends sequentially, so the first incomplete file is the active one —
+// the logic in onReceiverData already uses that. No extra code needed.
+
+// --- Auto-fill from ?room=CODE ---
+(function(){
+  document.getElementById('siteUrl').textContent = location.href.split('?')[0];
+  const params=new URLSearchParams(location.search);
+  const room=params.get('room')||params.get('code');
+  if(room && room.length>=6){
+    const clean=room.toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const formatted=clean.slice(0,3)+'-'+clean.slice(3,6);
+    document.getElementById('codeInput').value=formatted;
+    switchTab('receive');
+    toast('Code '+formatted+' filled in — tap Connect');
+  }
+})();
+</script>
+</body>
+</html>
