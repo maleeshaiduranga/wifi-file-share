@@ -1,0 +1,132 @@
+name: Build Android + Windows apps
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android + Windows platform folders
+        run: |
+          flutter create --org com.maleesha.wifishare --project-name wifi_share --platforms android,windows --template app app_generated
+          cp -r app_generated/android app/
+          cp -r app_generated/windows app/
+          cp app_generated/.metadata app/ || true
+
+      - name: Allow cleartext HTTP on LAN (Android)
+        run: |
+          python3 - << 'PY'
+          import pathlib, re
+          p = pathlib.Path("app/android/app/src/main/AndroidManifest.xml")
+          t = p.read_text()
+          # Allow http://192.168.x.x (LAN) - Android blocks cleartext by default
+          if "usesCleartextTraffic" not in t:
+              t = t.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+          for perm in ["ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]:
+              tag = f'<uses-permission android:name="android.permission.{perm}" />'
+              if perm not in t:
+                  t = t.replace("<application", tag + "\n    <application", 1)
+          p.write_text(t)
+          print("AndroidManifest patched")
+          PY
+
+      - name: Get packages
+        working-directory: app
+        run: flutter pub get
+
+      - name: Analyze (non-blocking)
+        working-directory: app
+        run: flutter analyze || true
+
+      - name: Build APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WiFiShare-Android
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android + Windows platform folders
+        shell: pwsh
+        run: |
+          flutter create --org com.maleesha.wifishare --project-name wifi_share --platforms android,windows --template app app_generated
+          Copy-Item -Recurse -Force app_generated\android app\
+          Copy-Item -Recurse -Force app_generated\windows app\
+          if (Test-Path app_generated\.metadata) { Copy-Item -Force app_generated\.metadata app\ }
+
+      - name: Get packages
+        working-directory: app
+        run: flutter pub get
+
+      - name: Analyze (non-blocking)
+        working-directory: app
+        run: flutter analyze
+        continue-on-error: true
+
+      - name: Build Windows
+        working-directory: app
+        run: flutter build windows --release
+
+      - name: Zip Windows release folder
+        shell: pwsh
+        run: Compress-Archive -Path app\build\windows\x64\runner\Release\* -DestinationPath WiFiShare-Windows.zip
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WiFiShare-Windows
+          path: WiFiShare-Windows.zip
+
+  release:
+    name: Attach to GitHub Release
+    needs: [build-apk, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: WiFiShare-Android
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: WiFiShare-Windows
+          path: dist
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/app-release.apk
+            dist/WiFiShare-Windows.zip
+          body: |
+            WiFi Share ${{ github.ref_name }} — Android APK + Windows EXE.
+            Both devices must be on the same Wi-Fi. Sender: Start Sharing, receiver: enter IP + PIN.
