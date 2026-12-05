@@ -4,6 +4,15 @@ Share files between any devices on the same Wi-Fi — no app, no account, no upl
 
 **Live site:** https://maleeshaiduranga.github.io/wifi-file-share/
 
+## 📲 Download the apps
+
+[![Download Android APK](https://img.shields.io/badge/Download-Android_APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/maleeshaiduranga/wifi-file-share/releases/latest/download/app-release.apk)
+[![Download Windows EXE](https://img.shields.io/badge/Download-Windows_EXE-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/maleeshaiduranga/wifi-file-share/releases/latest/download/WiFiShare-Windows.zip)
+
+No internet needed for the apps — just the same Wi-Fi. Android: install the APK (allow install from unknown sources when asked). Windows: unzip and run `wifi_share.exe`.
+
+> If a button shows 404, the first release hasn't been published yet — see [Releases](https://github.com/maleeshaiduranga/wifi-file-share/releases) or the latest Actions run's artifacts.
+
 ## How it works
 
 1. **Sender:** Open the site, pick files, tap **Create share code**. You get a 6-character code + QR code.
